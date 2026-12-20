@@ -44,9 +44,14 @@ fixes this run motivated.
 - Underscores in headings keep their GitHub anchor form
   (`setup_steps` → `#setup_steps`).
 
+## Reference-style links
+
+Reference-style links are extracted when their labels resolve to a definition. Full (`[text][ref]`), collapsed (`[ref][]`), and shortcut (`[ref]`) forms are supported, including reference images. Labels are matched case-insensitively after collapsing whitespace. Definitions and usages inside fenced code blocks or inline code are ignored.
+
 ## Known limits
 
-- Reference-style links (`[text][ref]`) and autolinks are not extracted yet.
+- HTTP and HTTPS autolinks in angle brackets are checked, but email
+  autolinks are skipped and bare URLs in prose are not extracted.
 - Links to build-generated files are reported broken in a checkout;
   ignore them explicitly.
 - Site-generator-specific anchor conventions need `--ignore-url`.

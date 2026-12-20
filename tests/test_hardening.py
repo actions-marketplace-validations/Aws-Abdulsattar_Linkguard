@@ -1,6 +1,6 @@
 """Regression tests for the Phase 1 hardening work."""
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -83,7 +83,9 @@ def test_invalid_timeout_is_a_clear_error(tmp_path: Path, capsys, timeout: str) 
     exit_code = main([str(tmp_path), "--timeout", timeout])
 
     assert exit_code == 2
-    assert "--timeout must be" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "--timeout must be" in err
+    assert "e.g. --timeout 10" in err
 
 
 def test_invalid_config_types_are_reported(tmp_path: Path) -> None:
@@ -91,7 +93,7 @@ def test_invalid_config_types_are_reported(tmp_path: Path) -> None:
         '[tool.linkguard]\ntimeout = "soon"\n', encoding="utf-8"
     )
 
-    with pytest.raises(ValueError, match="timeout must be a number"):
+    with pytest.raises(ValueError, match=r"timeout must be a number.*e\.g\. timeout = 10\.0"):
         load_config(tmp_path)
 
 
@@ -102,7 +104,9 @@ def test_malformed_config_is_reported(tmp_path: Path, capsys) -> None:
     exit_code = main([str(tmp_path), "--internal-only"])
 
     assert exit_code == 2
-    assert "invalid TOML" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "invalid TOML" in err
+    assert "fix the syntax error" in err
 
 
 def test_fixer_does_not_count_unreplaced_links(tmp_path: Path) -> None:
@@ -142,6 +146,22 @@ def test_ignore_pattern_matches_source_path(tmp_path: Path) -> None:
     generated.mkdir()
     (generated / "page.md").write_text("[Missing](./missing.md)\n", encoding="utf-8")
     (tmp_path / "README.md").write_text("# Hi\n", encoding="utf-8")
+
+    results = run_checks(tmp_path, internal_only=True, ignore_patterns=[r"generated/"])
+    assert [r.status for r in results] == [LinkStatus.SKIPPED]
+
+
+def test_ignore_pattern_matches_windows_style_source_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "README.md").write_text("# Hi\n", encoding="utf-8")
+    link = LinkRef(
+        source_file=PureWindowsPath("generated\\page.md"),
+        line_number=1,
+        target="./missing.md",
+        is_external=False,
+    )
+    monkeypatch.setattr("linkguard.checker.extract_links", lambda md_file, text: [link])
 
     results = run_checks(tmp_path, internal_only=True, ignore_patterns=[r"generated/"])
     assert [r.status for r in results] == [LinkStatus.SKIPPED]

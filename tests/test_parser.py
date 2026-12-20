@@ -36,6 +36,45 @@ Ignore `inline [fake](https://bad.invalid)` and [email](mailto:test@example.com)
     assert [link.is_external for link in links] == [False, True]
 
 
+def test_extract_http_autolinks_in_source_order() -> None:
+    md = """See <https://example.com/docs> and [guide](./guide.md).
+<a href="./local.md">local</a> and <HTTP://example.com/path?q=1#part>.
+[label](<https://example.com/once>) and <https://example.com/a(b)>.
+"""
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.is_external, link.line_number) for link in links] == [
+        ("https://example.com/docs", True, 1),
+        ("./guide.md", False, 1),
+        ("./local.md", False, 2),
+        ("HTTP://example.com/path?q=1#part", True, 2),
+        ("https://example.com/once", True, 3),
+        ("https://example.com/a(b)", True, 3),
+    ]
+
+
+def test_extract_links_handles_titles_line_edges_and_crlf() -> None:
+    md = '[first](./first.md "title") and [second](./second.md)\r\n[third](./third.md)'
+
+    links = extract_links(Path("README.md"), md)
+
+    assert [(link.target, link.line_number) for link in links] == [
+        ("./first.md", 1),
+        ("./second.md", 1),
+        ("./third.md", 2),
+    ]
+
+
+def test_ignore_email_non_links_and_autolinks_in_code() -> None:
+    md = """<someone@example.com> <mailto:someone@example.com> <div> <your-token>
+<https://example.com/has spaces> and `<https://example.com/inline>`
+~~~md
+<https://example.com/fenced>
+~~~
+"""
+    md += r"Escaped: \<https://example.com/escaped>"
+    assert extract_links(Path("README.md"), md) == []
+
+
 def test_extract_html_anchor_links() -> None:
     md = """See <a href="https://example.com/docs">docs</a>.
 And <A class="btn" HREF='./guide.md'>guide</A>.
@@ -58,4 +97,47 @@ Mix [md](./first.md) and <a href="./second.md">html</a> on one line.
         ("./spaced.md", False, 4),
         ("./first.md", False, 8),
         ("./second.md", False, 8),
+    ]
+
+
+def test_extract_reference_style_links() -> None:
+    md = """[Guide][docs] and [docs][] and [docs].
+![diagram][IMAGE]
+
+[docs]: ./guide.md "Guide title"
+[image]: <./diagram.png> 'Image title'
+"""
+    links = extract_links(Path("README.md"), md)
+
+    assert [(link.target, link.line_number) for link in links] == [
+        ("./guide.md", 1),
+        ("./guide.md", 1),
+        ("./guide.md", 1),
+        ("./diagram.png", 2),
+    ]
+
+
+def test_reference_labels_are_case_insensitive_and_collapse_whitespace() -> None:
+    md = """[Read this][  My   Guide  ]
+[my guide]: https://example.com/guide (Optional title)
+"""
+    links = extract_links(Path("README.md"), md)
+
+    assert [(link.target, link.is_external, link.line_number) for link in links] == [
+        ("https://example.com/guide", True, 1),
+    ]
+
+
+def test_reference_links_skip_code_and_undefined_labels() -> None:
+    md = """`[inline][ref]`
+```md
+[fenced][ref]
+```
+[undefined][missing] and [ref]
+[ref]: ./real.md
+"""
+    links = extract_links(Path("README.md"), md)
+
+    assert [(link.target, link.line_number) for link in links] == [
+        ("./real.md", 5),
     ]

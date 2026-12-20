@@ -160,6 +160,11 @@ Testing expectations:
 
 ## Submitting Changes
 
+**Claim an issue before you start.** Comment on the issue you would
+like to work on and wait to be assigned before opening a pull request.
+This avoids two people building the same thing. If an issue is
+already assigned, pick another one or ask whether help is wanted.
+
 1. Fork the repository and create a branch from `main`. A descriptive
    name helps: `fix/anchor-underscores`, `feat/reference-links`,
    `docs/contributing`.

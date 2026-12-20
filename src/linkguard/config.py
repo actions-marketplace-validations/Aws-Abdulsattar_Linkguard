@@ -33,7 +33,10 @@ def find_pyproject(start_path: Path) -> Path | None:
 def _bool_setting(section: dict, key: str, source: Path) -> bool:
     value = section.get(key, False)
     if not isinstance(value, bool):
-        raise ValueError(f"{source}: [tool.linkguard] {key} must be true or false, got {value!r}")
+        raise ValueError(
+            f"{source}: [tool.linkguard] {key} must be true or false (e.g. {key} = true), "
+            f"got {value!r}"
+        )
     return value
 
 
@@ -41,12 +44,14 @@ def _timeout_setting(section: dict, source: Path) -> float:
     value = section.get("timeout", 10.0)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(
-            f"{source}: [tool.linkguard] timeout must be a number of seconds, got {value!r}"
+            f"{source}: [tool.linkguard] timeout must be a number of seconds "
+            f"(e.g. timeout = 10.0), got {value!r}"
         )
     timeout = float(value)
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError(
-            f"{source}: [tool.linkguard] timeout must be greater than 0, got {value!r}"
+            f"{source}: [tool.linkguard] timeout must be a finite number greater than 0 "
+            f"(e.g. timeout = 10.0), got {value!r}"
         )
     return timeout
 
@@ -55,7 +60,8 @@ def _ignore_urls_setting(section: dict, source: Path) -> list[str]:
     value = section.get("ignore_urls", [])
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise ValueError(
-            f"{source}: [tool.linkguard] ignore_urls must be a list of regex strings, got {value!r}"
+            f"{source}: [tool.linkguard] ignore_urls must be a list of regex strings "
+            f'(e.g. ignore_urls = ["^https://example\\\\.com"]), got {value!r}'
         )
     return list(value)
 
@@ -75,7 +81,9 @@ def load_config(start_path: Path) -> LinkguardConfig:
         with pyproject_path.open("rb") as f:
             data = tomllib.load(f)
     except tomllib.TOMLDecodeError as exc:
-        raise ValueError(f"{pyproject_path}: invalid TOML: {exc}") from exc
+        raise ValueError(
+            f"{pyproject_path}: invalid TOML (fix the syntax error and rerun): {exc}"
+        ) from exc
     except OSError as exc:
         raise ValueError(f"{pyproject_path}: cannot read config: {exc}") from exc
 

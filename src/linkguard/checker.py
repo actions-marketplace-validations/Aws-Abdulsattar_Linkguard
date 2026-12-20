@@ -167,7 +167,7 @@ def run_checks(
             # Ignore patterns match the link target or the source file
             # path, so generated directories can be skipped wholesale.
             if any(
-                pattern.search(link.target) or pattern.search(str(link.source_file))
+                pattern.search(link.target) or pattern.search(link.source_file.as_posix())
                 for pattern in compiled_ignores
             ):
                 results.append(CheckResult(link=link, status=LinkStatus.SKIPPED))

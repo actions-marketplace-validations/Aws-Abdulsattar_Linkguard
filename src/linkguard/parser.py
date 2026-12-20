@@ -5,8 +5,11 @@ from pathlib import Path
 
 from linkguard.models import LinkRef
 
-# Matches Markdown links/images: [text](target) or ![alt](target)
-_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# Match links/images and autolinks in one pass so [text](<https://...>) counts once.
+_MD_LINK_RE = re.compile(
+    r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(?<!\\)<(https?://[^\s<>]+)>',
+    re.IGNORECASE,
+)
 # Matches HTML anchor tags: <a href="..."> or <a href='...'>
 # Requires whitespace before href so attributes like data-href are ignored.
 _HTML_LINK_RE = re.compile(
@@ -23,6 +26,10 @@ _HTML_ID_RE = re.compile(r"""<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']([^"']+)["']"
 _FOOTNOTE_DEF_RE = re.compile(r"^\s{0,3}\[\^([^\]]+)\]:")
 
 _IGNORED_SCHEMES = ("mailto:", "tel:", "javascript:", "data:")
+_REFERENCE_DEF_RE = re.compile(
+    r"""^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$"""
+)
+_REFERENCE_USE_RE = re.compile(r"!?(\[([^\]]*)\])(\[([^\]]*)\])?")
 
 
 def slugify_heading(heading: str) -> str:
@@ -76,9 +83,27 @@ def extract_anchors(markdown_text: str) -> set[str]:
 def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
     """Extract internal and external links from Markdown text, skipping code blocks."""
     links: list[LinkRef] = []
+    lines = markdown_text.splitlines()
+    definitions: dict[str, str] = {}
     in_fence = False
 
-    for line_number, line in enumerate(markdown_text.splitlines(), start=1):
+    # Collect definitions first so shortcut references can resolve regardless
+    # of whether their definition appears before or after the usage.
+    for line in lines:
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        cleaned = _INLINE_CODE_RE.sub("", line)
+        definition = _REFERENCE_DEF_RE.match(cleaned)
+        if definition:
+            label = " ".join(definition.group(1).split()).casefold()
+            target = (definition.group(2) or definition.group(3)).strip()
+            definitions[label] = target
+
+    in_fence = False
+    for line_number, line in enumerate(lines, start=1):
         if _FENCE_RE.match(line):
             in_fence = not in_fence
             continue
@@ -87,12 +112,28 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
 
         cleaned = _INLINE_CODE_RE.sub("", line)
         raw_matches: list[tuple[int, str]] = [
-            (match.start(), match.group(1).strip().strip("<>"))
+            (match.start(), (match.group(1) or match.group(2)).strip("<>"))
             for match in _MD_LINK_RE.finditer(cleaned)
         ]
         for match in _HTML_LINK_RE.finditer(cleaned):
             href = match.group(1) if match.group(1) is not None else match.group(2)
             raw_matches.append((match.start(), href.strip()))
+        # Reference definitions are metadata, not link usages.
+        if _REFERENCE_DEF_RE.match(cleaned):
+            continue
+
+        for reference in _REFERENCE_USE_RE.finditer(cleaned):
+            # Inline links are already handled by _MD_LINK_RE.
+            if reference.end() < len(cleaned) and cleaned[reference.end()] == "(":
+                continue
+            label_text = reference.group(4)
+            if not label_text:
+                label_text = reference.group(2)
+            label = " ".join(label_text.split()).casefold()
+            target = definitions.get(label)
+            if target is not None:
+                raw_matches.append((reference.start(), target))
+
         raw_matches.sort(key=lambda item: item[0])
 
         for _, target in raw_matches:

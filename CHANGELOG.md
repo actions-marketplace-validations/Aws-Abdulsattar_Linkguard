@@ -8,6 +8,23 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Extract full, collapsed, and shortcut Markdown reference links and images, including case-insensitive labels and optional titles.
+
+### Changed
+
+- Improved exit-code-2 error messages in `cli.py` and `config.py` with example
+  values and fix hints (nonexistent path, invalid timeout, invalid TOML, and
+  wrong `[tool.linkguard]` setting types).
+
+## [0.4.0] - 2026-12-20
+
+The community release: every feature below was contributed by a
+first-time external contributor. Thank you @briandicky09,
+@dantebo3010, @Eljees, and @aaizaghafoor1-collab.
+
+### Added
+
+- Check Markdown HTTP and HTTPS autolinks such as `<https://example.com>`.
 - `--fail-on-empty` flag, `fail_on_empty` config setting, and `fail-on-empty`
   GitHub Action input to fail CI when no Markdown files are found.
 - Extract `href` values from HTML `<a href="...">` and `<a href='...'>`
@@ -19,6 +36,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Expanded `CONTRIBUTING.md` into a full contributor guide.
 - Documentation and Question issue templates.
+
+### Fixed
+
+- `--ignore-url` patterns now match source file paths on Windows by normalising them with `as_posix()` (#10).
 
 ## [0.3.0] - 2026-12-19
 

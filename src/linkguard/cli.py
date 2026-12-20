@@ -153,7 +153,11 @@ def main(argv: list[str] | None = None) -> int:
     target_path = Path(args.path)
 
     if not target_path.exists():
-        print(f"Error: path does not exist: {target_path}", file=sys.stderr)
+        print(
+            f"Error: path does not exist: {target_path} "
+            "(check the path or pass a file/directory, e.g. `linkguard docs`)",
+            file=sys.stderr,
+        )
         return 2
 
     markdown_files = find_markdown_files(target_path)
@@ -170,7 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     timeout = args.timeout if args.timeout is not None else cfg.timeout
     if not math.isfinite(timeout) or timeout <= 0:
         print(
-            f"Error: --timeout must be a number of seconds greater than 0, got {timeout}",
+            f"Error: --timeout must be a finite number of seconds greater than 0 "
+            f"(e.g. --timeout 10), got {timeout}",
             file=sys.stderr,
         )
         return 2
