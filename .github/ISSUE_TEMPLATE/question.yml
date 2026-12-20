@@ -1,0 +1,32 @@
+name: Question
+description: Ask how to use Linkguard
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask away. If it turns out the documentation should have answered
+        this, we will treat that as a documentation bug too.
+
+        If Linkguard is reporting something you believe is wrong, please
+        use the Bug report template instead, with a minimal Markdown
+        snippet.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and where did you get stuck?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Commands, Action inputs, or config you already attempted, and what happened.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Linkguard version
+      description: Output of `linkguard --version`, or the Action ref you pinned.
+      placeholder: "linkguard 0.3.0 / Aws-Abdulsattar/Linkguard@v0.3.0"

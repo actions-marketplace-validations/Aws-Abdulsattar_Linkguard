@@ -2,12 +2,13 @@
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
 
 from linkguard import __version__
-from linkguard.checker import run_checks
+from linkguard.checker import find_markdown_files, run_checks
 from linkguard.config import load_config
 from linkguard.fixer import apply_redirect_fixes
 from linkguard.models import CheckResult, LinkStatus
@@ -72,8 +73,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _format_json(results: list[CheckResult], fixed_count: int) -> str:
+def _format_json(
+    results: list[CheckResult],
+    fixed_count: int,
+    *,
+    files_scanned: int,
+    warning: str | None = None,
+) -> str:
     payload = {
+        "files_scanned": files_scanned,
+        "warning": warning,
         "fixed_redirects": fixed_count,
         "results": [
             {
@@ -91,6 +100,18 @@ def _format_json(results: list[CheckResult], fixed_count: int) -> str:
     return json.dumps(payload, indent=2)
 
 
+def _escape_annotation(value: object, *, property_value: bool = False) -> str:
+    """Escape a value for a GitHub Actions workflow command.
+
+    Link targets and file names come from scanned documents, so they must
+    not be able to break out of the annotation or forge new commands.
+    """
+    text = str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    if property_value:
+        text = text.replace(":", "%3A").replace(",", "%2C")
+    return text
+
+
 def _emit_github_annotations(
     broken: list[CheckResult],
     redirects: list[CheckResult],
@@ -100,20 +121,28 @@ def _emit_github_annotations(
     for r in broken:
         msg = r.message or "Broken link"
         print(
-            f"::error file={r.link.source_file},line={r.link.line_number}::{r.link.target}: {msg}"
+            f"::error file={_escape_annotation(r.link.source_file, property_value=True)},"
+            f"line={r.link.line_number}::"
+            f"{_escape_annotation(r.link.target)}: {_escape_annotation(msg)}"
         )
 
     level = "error" if strict_redirects else "warning"
     for r in redirects:
         dest = r.final_url or r.message
         print(
-            f"::{level} file={r.link.source_file},line={r.link.line_number}::"
-            f"Permanent redirect: {r.link.target} -> {dest}"
+            f"::{level} file={_escape_annotation(r.link.source_file, property_value=True)},"
+            f"line={r.link.line_number}::"
+            f"Permanent redirect: {_escape_annotation(r.link.target)} -> "
+            f"{_escape_annotation(dest)}"
         )
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Returns 0 if clean, 1 if failures found."""
+    """CLI entry point.
+
+    Returns 0 if clean, 1 if link failures were found, and 2 for usage
+    or configuration errors (bad path, invalid regex, invalid config).
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
     target_path = Path(args.path)
@@ -122,19 +151,44 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: path does not exist: {target_path}", file=sys.stderr)
         return 2
 
-    cfg = load_config(target_path)
+    markdown_files = find_markdown_files(target_path)
+
+    try:
+        cfg = load_config(target_path)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
     internal_only = args.internal_only or cfg.internal_only
     strict_redirects = args.strict_redirects or cfg.strict_redirects
     timeout = args.timeout if args.timeout is not None else cfg.timeout
+    if not math.isfinite(timeout) or timeout <= 0:
+        print(
+            f"Error: --timeout must be a number of seconds greater than 0, got {timeout}",
+            file=sys.stderr,
+        )
+        return 2
     ignore_patterns = [*cfg.ignore_urls, *args.ignore_url]
     github_annotations = args.github_annotations or os.environ.get("GITHUB_ACTIONS") == "true"
 
-    results = run_checks(
-        target_path,
-        internal_only=internal_only,
-        ignore_patterns=ignore_patterns,
-        timeout=timeout,
-    )
+    try:
+        results = run_checks(
+            target_path,
+            internal_only=internal_only,
+            ignore_patterns=ignore_patterns,
+            timeout=timeout,
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    # An empty scan is a pass, not an error: nothing is broken. But it
+    # must never look like a checked-and-clean scan, so it carries an
+    # explicit warning. This is scan-level state, not a LinkStatus —
+    # there is no link to attach a status to.
+    warning = None
+    if not markdown_files:
+        warning = f"No Markdown files found under {target_path}; nothing was checked."
 
     fixed_count = apply_redirect_fixes(results) if args.fix_redirects else 0
 
@@ -144,8 +198,19 @@ def main(argv: list[str] | None = None) -> int:
     skipped_count = sum(1 for r in results if r.status == LinkStatus.SKIPPED)
 
     if args.as_json:
-        print(_format_json(results, fixed_count))
+        print(
+            _format_json(
+                results,
+                fixed_count,
+                files_scanned=len(markdown_files),
+                warning=warning,
+            )
+        )
     else:
+        if warning:
+            print(f"[WARNING]  {warning}")
+            if github_annotations:
+                print(f"::warning::{_escape_annotation(warning)}")
         for r in broken:
             print(f"[BROKEN]   {r.link.source_file}:{r.link.line_number} -> {r.link.target}")
             if r.message:

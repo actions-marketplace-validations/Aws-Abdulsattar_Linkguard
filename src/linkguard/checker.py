@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import unquote
 
 from linkguard import __version__
 from linkguard.models import CheckResult, LinkRef, LinkStatus
@@ -33,7 +34,11 @@ def find_markdown_files(root: Path) -> list[Path]:
 
     files: list[Path] = []
     for path in sorted(root.rglob("*")):
-        if any(part in _SKIP_DIRS for part in path.parts):
+        # Only skip directories *below* root. Checking the full path
+        # would false-clean when root itself contains a segment like
+        # "build" or "dist" (e.g. scanning build/docs checks nothing).
+        relative_parts = path.relative_to(root).parts
+        if any(part in _SKIP_DIRS for part in relative_parts[:-1]):
             continue
         if path.is_file() and path.suffix.lower() in {".md", ".markdown"}:
             files.append(path)
@@ -55,7 +60,8 @@ def check_internal_link(
 ) -> CheckResult:
     """Verify an internal file path and optional #heading anchor."""
     raw_path, _, anchor = link.target.partition("#")
-    raw_path = raw_path.split("?", maxsplit=1)[0]
+    raw_path = unquote(raw_path.split("?", maxsplit=1)[0])
+    anchor = unquote(anchor)
 
     if not raw_path:
         target_path = link.source_file
@@ -141,7 +147,12 @@ def run_checks(
     max_workers: int = 8,
 ) -> list[CheckResult]:
     """Scan Markdown files under root and return all CheckResults."""
-    compiled_ignores = [re.compile(p) for p in (ignore_patterns or [])]
+    compiled_ignores: list[re.Pattern[str]] = []
+    for pattern in ignore_patterns or []:
+        try:
+            compiled_ignores.append(re.compile(pattern))
+        except re.error as exc:
+            raise ValueError(f"invalid --ignore-url regex {pattern!r}: {exc}") from exc
     md_files = find_markdown_files(root)
     anchor_cache: dict[Path, set[str]] = {}
 
@@ -153,7 +164,12 @@ def run_checks(
         anchor_cache[md_file.resolve()] = extract_anchors(text)
 
         for link in extract_links(md_file, text):
-            if any(pattern.search(link.target) for pattern in compiled_ignores):
+            # Ignore patterns match the link target or the source file
+            # path, so generated directories can be skipped wholesale.
+            if any(
+                pattern.search(link.target) or pattern.search(str(link.source_file))
+                for pattern in compiled_ignores
+            ):
                 results.append(CheckResult(link=link, status=LinkStatus.SKIPPED))
                 continue
 

@@ -1,0 +1,40 @@
+name: Test Action
+
+# Exercises the composite Action in action.yml exactly as a user would,
+# including a path with spaces and an ignore regex containing "|".
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  action-clean-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run linkguard Action on clean fixture
+        uses: ./
+        with:
+          path: "tests/fixtures/action docs"
+          internal-only: "true"
+          ignore-url: "localhost|example\\.com"
+
+  action-broken-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run linkguard Action on broken fixture (must fail)
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          path: "tests/fixtures/action-broken"
+          internal-only: "true"
+      - name: Assert the Action failed on the broken fixture
+        if: steps.broken.outcome != 'failure'
+        run: |
+          echo "::error::Expected linkguard Action to fail on broken fixture" >&2
+          exit 1

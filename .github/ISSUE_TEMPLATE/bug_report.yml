@@ -1,0 +1,46 @@
+name: Bug report
+description: A link was flagged wrongly, missed, or Linkguard crashed
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A minimal Markdown snippet that reproduces
+        the problem is the fastest way to a fix.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did Linkguard report, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The Markdown snippet (and any linked files/headings) that triggers it.
+      render: markdown
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command or workflow step
+      description: The exact CLI command, or your Action inputs.
+      placeholder: "linkguard docs/ --internal-only"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Linkguard version
+      description: Output of `linkguard --version`, or the Action ref you pinned.
+      placeholder: "linkguard 0.3.0 / Aws-Abdulsattar/Linkguard@v0.3.0"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The full Linkguard output, if you have it.
+      render: shell

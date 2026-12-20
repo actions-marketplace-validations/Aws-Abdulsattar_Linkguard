@@ -31,7 +31,7 @@ def apply_redirect_fixes(results: list[CheckResult]) -> int:
                 continue
             old_target = res.link.target
             new_target = res.final_url
-            if new_target and old_target in lines[idx]:
+            if new_target and f"({old_target}" in lines[idx]:
                 lines[idx] = lines[idx].replace(f"({old_target}", f"({new_target}", 1)
                 total_fixed += 1
                 file_changed = True

@@ -1,0 +1,42 @@
+name: Documentation
+description: Documentation is unclear, wrong, or missing
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve the docs. If the documentation did
+        not answer your question, that is a documentation bug we want
+        to fix.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of documentation issue is this?
+      options:
+        - Unclear or confusing
+        - Wrong or outdated
+        - Missing entirely
+        - Typo or broken link
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Where?
+      description: The page, file, or section involved. A link or file path helps.
+      placeholder: "README.md, Installation section"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is the problem?
+      description: What does the documentation say (or fail to say), and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested improvement
+      description: How should it read instead? A proposed wording is welcome but not required.
+      render: markdown

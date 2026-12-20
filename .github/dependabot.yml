@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keep the SHA-pinned external actions current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  # Dev dependencies (pytest, ruff); runtime has zero dependencies.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"

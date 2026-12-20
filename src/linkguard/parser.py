@@ -7,9 +7,20 @@ from linkguard.models import LinkRef
 
 # Matches Markdown links/images: [text](target) or ![alt](target)
 _MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# Matches HTML anchor tags: <a href="..."> or <a href='...'>
+# Requires whitespace before href so attributes like data-href are ignored.
+_HTML_LINK_RE = re.compile(
+    r"""<a\b[^>]*\s+href\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    re.IGNORECASE,
+)
 _HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE_RE = re.compile(r"`[^`]+`")
+# Explicit anchors: attr_list "{#custom-id}", HTML id=/name= attributes,
+# and footnote definitions "[^1]:" (rendered as #fn:1 by MkDocs/Python-Markdown).
+_ATTR_ID_RE = re.compile(r"\{#([A-Za-z0-9_.:-]+)\}")
+_HTML_ID_RE = re.compile(r"""<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']([^"']+)["']""", re.IGNORECASE)
+_FOOTNOTE_DEF_RE = re.compile(r"^\s{0,3}\[\^([^\]]+)\]:")
 
 _IGNORED_SCHEMES = ("mailto:", "tel:", "javascript:", "data:")
 
@@ -17,8 +28,9 @@ _IGNORED_SCHEMES = ("mailto:", "tel:", "javascript:", "data:")
 def slugify_heading(heading: str) -> str:
     """Convert a Markdown heading to a GitHub-style anchor slug."""
     text = heading.strip().lower()
-    # Remove inline markdown formatting like `code` or **bold**
-    text = re.sub(r"[`*_~]", "", text)
+    # Remove inline markdown formatting like `code` or **bold**.
+    # Underscores stay: GitHub keeps them in anchors (snake_case).
+    text = re.sub(r"[`*~]", "", text)
     # Keep word characters, spaces, and hyphens
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"\s+", "-", text)
@@ -38,11 +50,18 @@ def extract_anchors(markdown_text: str) -> set[str]:
         if in_fence:
             continue
 
+        anchors.update(match.group(1).lower() for match in _ATTR_ID_RE.finditer(line))
+        anchors.update(match.group(1).lower() for match in _HTML_ID_RE.finditer(line))
+        footnote = _FOOTNOTE_DEF_RE.match(line)
+        if footnote:
+            anchors.add(f"fn:{footnote.group(1).lower()}")
+
         match = _HEADING_RE.match(line)
         if not match:
             continue
 
-        base = slugify_heading(match.group(1))
+        heading = _ATTR_ID_RE.sub("", match.group(1))
+        base = slugify_heading(heading)
         if not base:
             continue
 
@@ -67,12 +86,20 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
             continue
 
         cleaned = _INLINE_CODE_RE.sub("", line)
-        for match in _MD_LINK_RE.finditer(cleaned):
-            target = match.group(1).strip().strip("<>")
-            if not target or target.startswith(_IGNORED_SCHEMES):
+        raw_matches: list[tuple[int, str]] = [
+            (match.start(), match.group(1).strip().strip("<>"))
+            for match in _MD_LINK_RE.finditer(cleaned)
+        ]
+        for match in _HTML_LINK_RE.finditer(cleaned):
+            href = match.group(1) if match.group(1) is not None else match.group(2)
+            raw_matches.append((match.start(), href.strip()))
+        raw_matches.sort(key=lambda item: item[0])
+
+        for _, target in raw_matches:
+            if not target or target.lower().startswith(_IGNORED_SCHEMES):
                 continue
 
-            is_external = target.startswith(("http://", "https://"))
+            is_external = target.lower().startswith(("http://", "https://"))
             links.append(
                 LinkRef(
                     source_file=file_path,

@@ -8,6 +8,11 @@
 
 Check your Markdown documentation for **broken links**, **missing `#heading` anchors**, and **permanent redirects (301/308)**—such as GitHub links broken or redirected after a username or repository rename.
 
+Most link checkers only ask "does this URL respond?". Linkguard also asks
+"does it still point where you wrote it?"—a permanent redirect means the
+target moved, and the link will break the day the redirect is removed.
+Linkguard flags those, and `--fix-redirects` rewrites them in place.
+
 ## Example Output
 
 ```text
@@ -28,6 +33,7 @@ Summary: 12 ok, 1 redirects, 1 broken, 0 skipped.
 - **Redirect detection:** Flags `301`/`308` permanent redirects and prints the final destination URL so you can update stale links before they break.
 - **Zero runtime dependencies:** Uses Python 3.11+ standard library only for fast installs in CI.
 - **CI & GitHub Action ready:** Exits with code `1` on failures and supports `--json` output.
+- **Tested on real repositories:** See [real-repository testing](./docs/real-repository-testing.md) for results on httpx, the Rust Book, mkdocs-material, and more—including the known limits.
 
 ## Installation
 
@@ -79,6 +85,9 @@ Add this to `.github/workflows/links.yml` in any repository (PR annotations are 
 name: Check Links
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   links:
     runs-on: ubuntu-latest
@@ -88,6 +97,41 @@ jobs:
         with:
           strict-redirects: "true"
 ```
+
+### Action inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `path` | `.` | File or directory to scan |
+| `internal-only` | `false` | Only check internal file paths and heading anchors |
+| `strict-redirects` | `false` | Treat permanent redirects (301/308) as failures |
+| `fix-redirects` | `false` | Rewrite permanent redirects to their final URL |
+| `ignore-url` | _(empty)_ | Regex pattern for URLs or paths to skip |
+| `timeout` | `10` | HTTP request timeout in seconds |
+
+The Action passes inputs through environment variables (never shell
+interpolation), pins its external actions to full commit SHAs, and runs
+the exact code from the tag or SHA you pinned—not whatever PyPI serves
+today. Pinning the Action itself to a full commit SHA works the same way.
+
+## pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/Aws-Abdulsattar/Linkguard
+    rev: v0.2.0
+    hooks:
+      - id: linkguard
+```
+
+## Exit codes
+
+- `0` — clean (redirects only fail with `--strict-redirects`). A scan
+  that finds no Markdown files also passes, with a `[WARNING]` that
+  nothing was checked (JSON output reports `files_scanned` and
+  `warning`), so an empty scan never looks like a checked one.
+- `1` — broken links found, or unfixed redirects in strict mode
+- `2` — usage or configuration error (bad path, invalid regex or config)
 
 ## Contributing
 

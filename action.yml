@@ -17,6 +17,10 @@ inputs:
     description: "Treat permanent redirects (301/308) as failures"
     required: false
     default: "false"
+  fix-redirects:
+    description: "Rewrite permanent redirects (301/308) to their final URL"
+    required: false
+    default: "false"
   ignore-url:
     description: "Regex pattern for URLs or paths to skip"
     required: false
@@ -30,18 +34,49 @@ runs:
   using: "composite"
   steps:
     - name: Set up uv
-      uses: astral-sh/setup-uv@v4
+      # Pinned to a full commit SHA; Dependabot keeps this current.
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
     - name: Run linkguard
       shell: bash
+      # Inputs are passed through the environment, never interpolated
+      # into the script, so values containing spaces, quotes, or shell
+      # metacharacters cannot break out into command execution.
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_INTERNAL_ONLY: ${{ inputs.internal-only }}
+        INPUT_STRICT_REDIRECTS: ${{ inputs.strict-redirects }}
+        INPUT_FIX_REDIRECTS: ${{ inputs.fix-redirects }}
+        INPUT_IGNORE_URL: ${{ inputs.ignore-url }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
       run: |
-        ARGS="${{ inputs.path }} --timeout ${{ inputs.timeout }}"
-        if [ "${{ inputs.internal-only }}" = "true" ]; then
-          ARGS="$ARGS --internal-only"
+        set -euo pipefail
+
+        args=(--timeout "$INPUT_TIMEOUT")
+
+        for name in INPUT_INTERNAL_ONLY INPUT_STRICT_REDIRECTS INPUT_FIX_REDIRECTS; do
+          value="${!name}"
+          if [ "$value" != "true" ] && [ "$value" != "false" ]; then
+            echo "::error::Input ${name#INPUT_} must be 'true' or 'false', got: $value" >&2
+            exit 2
+          fi
+        done
+
+        if [ "$INPUT_INTERNAL_ONLY" = "true" ]; then
+          args+=(--internal-only)
         fi
-        if [ "${{ inputs.strict-redirects }}" = "true" ]; then
-          ARGS="$ARGS --strict-redirects"
+        if [ "$INPUT_STRICT_REDIRECTS" = "true" ]; then
+          args+=(--strict-redirects)
         fi
-        if [ -n "${{ inputs.ignore-url }}" ]; then
-          ARGS="$ARGS --ignore-url ${{ inputs.ignore-url }}"
+        if [ "$INPUT_FIX_REDIRECTS" = "true" ]; then
+          args+=(--fix-redirects)
         fi
-        uvx linkguard-cli $ARGS
+        if [ -n "$INPUT_IGNORE_URL" ]; then
+          args+=(--ignore-url "$INPUT_IGNORE_URL")
+        fi
+
+        # "--" stops a path starting with "-" being read as a flag.
+        args+=(-- "$INPUT_PATH")
+
+        # Run the exact code from this Action checkout (the tag or SHA
+        # the user pinned), not whatever PyPI serves today.
+        uvx --from "$GITHUB_ACTION_PATH" linkguard "${args[@]}"
