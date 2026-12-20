@@ -71,3 +71,39 @@ def test_cli_github_annotations(tmp_path: Path, capsys) -> None:
     assert exit_code == 1
     assert "::error file=" in captured.out
     assert "./missing.md" in captured.out
+
+
+def test_cli_empty_scan_warns_and_passes_by_default(tmp_path: Path, capsys) -> None:
+    exit_code = main([str(tmp_path), "--internal-only", "--github-annotations"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "[WARNING]" in captured.out
+    assert "No Markdown files found" in captured.out
+    assert "::warning::" in captured.out
+
+
+def test_cli_fail_on_empty_exits_1(tmp_path: Path, capsys) -> None:
+    exit_code = main([str(tmp_path), "--fail-on-empty", "--github-annotations"])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "[ERROR]" in captured.out
+    assert "No Markdown files found" in captured.out
+    assert "::error::" in captured.out
+
+
+def test_cli_fail_on_empty_json(tmp_path: Path, capsys) -> None:
+    exit_code = main([str(tmp_path), "--fail-on-empty", "--json"])
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert exit_code == 1
+    assert data["warning"].startswith("No Markdown files found")
+
+
+def test_cli_fail_on_empty_passes_when_files_found(tmp_path: Path, capsys) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text("[Guide](./guide.md)\n", encoding="utf-8")
+    (tmp_path / "guide.md").write_text("# Guide\n", encoding="utf-8")
+    exit_code = main([str(tmp_path), "--internal-only", "--fail-on-empty"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "No Markdown files found" not in captured.out

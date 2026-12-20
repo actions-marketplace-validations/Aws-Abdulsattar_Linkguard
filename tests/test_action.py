@@ -27,6 +27,7 @@ def test_action_inputs_are_not_interpolated_into_shell() -> None:
         "INPUT_PATH",
         "INPUT_INTERNAL_ONLY",
         "INPUT_STRICT_REDIRECTS",
+        "INPUT_FAIL_ON_EMPTY",
         "INPUT_FIX_REDIRECTS",
         "INPUT_IGNORE_URL",
         "INPUT_TIMEOUT",

@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `--fail-on-empty` flag, `fail_on_empty` config setting, and `fail-on-empty`
+  GitHub Action input to fail CI when no Markdown files are found.
 - Extract `href` values from HTML `<a href="...">` and `<a href='...'>`
   tags (skipping code spans, fenced blocks, and ignored URI schemes) so
   internal paths, `#anchors`, and external URLs are checked like Markdown

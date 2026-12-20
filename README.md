@@ -55,6 +55,9 @@ linkguard . --internal-only
 # Fail CI if any link permanently redirects (e.g., renamed GitHub user/repo)
 linkguard . --strict-redirects
 
+# Fail CI if no Markdown files are found (e.g., a typo'd path)
+linkguard . --fail-on-empty
+
 # Automatically rewrite permanent redirects to their final URL
 linkguard . --fix-redirects
 
@@ -73,6 +76,7 @@ You can configure defaults in `[tool.linkguard]`:
 [tool.linkguard]
 internal_only = false
 strict_redirects = true
+fail_on_empty = true
 timeout = 10.0
 ignore_urls = ["localhost", "example\\.com"]
 ```
@@ -105,6 +109,7 @@ jobs:
 | `path` | `.` | File or directory to scan |
 | `internal-only` | `false` | Only check internal file paths and heading anchors |
 | `strict-redirects` | `false` | Treat permanent redirects (301/308) as failures |
+| `fail-on-empty` | `false` | Fail when no Markdown files are found |
 | `fix-redirects` | `false` | Rewrite permanent redirects to their final URL |
 | `ignore-url` | _(empty)_ | Regex pattern for URLs or paths to skip |
 | `timeout` | `10` | HTTP request timeout in seconds |
@@ -127,10 +132,12 @@ repos:
 ## Exit codes
 
 - `0` — clean (redirects only fail with `--strict-redirects`). A scan
-  that finds no Markdown files also passes, with a `[WARNING]` that
+  that finds no Markdown files also passes by default (use
+  `--fail-on-empty` to make it exit `1`), with a `[WARNING]` that
   nothing was checked (JSON output reports `files_scanned` and
   `warning`), so an empty scan never looks like a checked one.
-- `1` — broken links found, or unfixed redirects in strict mode
+- `1` — broken links found, unfixed redirects in strict mode, or an
+  empty scan with `--fail-on-empty`
 - `2` — usage or configuration error (bad path, invalid regex or config)
 
 ## Contributing

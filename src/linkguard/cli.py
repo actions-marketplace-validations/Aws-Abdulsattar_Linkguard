@@ -37,6 +37,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Treat permanent redirects (301/308) as failures (exit code 1).",
     )
     parser.add_argument(
+        "--fail-on-empty",
+        action="store_true",
+        help="Exit with code 1 when no Markdown files are found.",
+    )
+    parser.add_argument(
         "--fix-redirects",
         action="store_true",
         help="Automatically rewrite permanent redirects (301/308) to their final URL.",
@@ -161,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
     internal_only = args.internal_only or cfg.internal_only
     strict_redirects = args.strict_redirects or cfg.strict_redirects
+    fail_on_empty = args.fail_on_empty or cfg.fail_on_empty
     timeout = args.timeout if args.timeout is not None else cfg.timeout
     if not math.isfinite(timeout) or timeout <= 0:
         print(
@@ -182,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    # An empty scan is a pass, not an error: nothing is broken. But it
+    # An empty scan is a pass by default, but --fail-on-empty makes it
+    # a failure: nothing was checked, so CI must not go green. It
     # must never look like a checked-and-clean scan, so it carries an
     # explicit warning. This is scan-level state, not a LinkStatus —
     # there is no link to attach a status to.
@@ -208,9 +215,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         if warning:
-            print(f"[WARNING]  {warning}")
+            print(f"[{'ERROR' if fail_on_empty else 'WARNING'}]  {warning}")
             if github_annotations:
-                print(f"::warning::{_escape_annotation(warning)}")
+                print(f"::{'error' if fail_on_empty else 'warning'}::{_escape_annotation(warning)}")
         for r in broken:
             print(f"[BROKEN]   {r.link.source_file}:{r.link.line_number} -> {r.link.target}")
             if r.message:
@@ -238,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     unfixed_redirects = [r for r in redirects if not (args.fix_redirects and r.final_url)]
-    if broken or (strict_redirects and unfixed_redirects):
+    if broken or (strict_redirects and unfixed_redirects) or (fail_on_empty and warning):
         return 1
     return 0
 

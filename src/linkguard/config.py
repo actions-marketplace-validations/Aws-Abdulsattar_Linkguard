@@ -12,6 +12,7 @@ class LinkguardConfig:
 
     internal_only: bool = False
     strict_redirects: bool = False
+    fail_on_empty: bool = False
     timeout: float = 10.0
     ignore_urls: list[str] = field(default_factory=list)
 
@@ -86,6 +87,7 @@ def load_config(start_path: Path) -> LinkguardConfig:
     return LinkguardConfig(
         internal_only=_bool_setting(section, "internal_only", pyproject_path),
         strict_redirects=_bool_setting(section, "strict_redirects", pyproject_path),
+        fail_on_empty=_bool_setting(section, "fail_on_empty", pyproject_path),
         timeout=_timeout_setting(section, pyproject_path),
         ignore_urls=_ignore_urls_setting(section, pyproject_path),
     )
