@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Heading anchors now match GitHub's slug rules for punctuation between spaces: "Tools & Utilities" anchors as `#tools--utilities`, so valid links to such headings are no longer reported broken.
+
 ### Added
 
 - Check quoted `src` attributes on HTML `<img>` tags, including external URLs.

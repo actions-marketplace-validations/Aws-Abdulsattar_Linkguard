@@ -8,6 +8,9 @@ from linkguard.parser import extract_anchors, extract_links, slugify_heading
 def test_slugify_heading() -> None:
     assert slugify_heading("Getting Started!") == "getting-started"
     assert slugify_heading("`linkguard` CLI v0.1") == "linkguard-cli-v01"
+    # GitHub keeps a double hyphen where punctuation sat between spaces.
+    assert slugify_heading("AI-Powered & Next-Gen IDEs") == "ai-powered--next-gen-ides"
+    assert slugify_heading("Version Control & Tools") == "version-control--tools"
 
 
 def test_extract_anchors_handles_duplicates_and_fences() -> None:

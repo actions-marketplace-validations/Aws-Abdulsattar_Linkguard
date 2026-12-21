@@ -45,7 +45,9 @@ def slugify_heading(heading: str) -> str:
     text = re.sub(r"[`*~]", "", text)
     # Keep word characters, spaces, and hyphens
     text = re.sub(r"[^\w\s-]", "", text)
-    text = re.sub(r"\s+", "-", text)
+    # Each space becomes a hyphen, as on GitHub: punctuation between
+    # spaces leaves a double hyphen ("Tools & Utilities" -> "tools--utilities").
+    text = re.sub(r"\s", "-", text)
     return text.strip("-")
 
 
