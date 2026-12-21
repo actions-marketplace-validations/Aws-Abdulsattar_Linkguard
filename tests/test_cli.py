@@ -8,6 +8,18 @@ from linkguard.cli import main
 from linkguard.models import CheckResult, LinkStatus
 
 
+def test_cli_checks_and_ignores_html_image_sources(tmp_path: Path, capsys) -> None:
+    (tmp_path / "logo.png").touch()
+    (tmp_path / "README.md").write_text(
+        '<img src="logo.png"> <img src="missing.png">', encoding="utf-8"
+    )
+    args = [str(tmp_path), "--internal-only"]
+    assert main(args) == 1
+    assert "missing.png" in capsys.readouterr().out
+    assert main([*args, "--ignore-url", r"missing\.png"]) == 0
+    assert "1 ok, 0 redirects, 0 broken" in capsys.readouterr().out
+
+
 def test_cli_internal_only_clean(tmp_path: Path, capsys) -> None:
     (tmp_path / "README.md").write_text("# Hi\n\n[Self](#hi)\n", encoding="utf-8")
     exit_code = main([str(tmp_path), "--internal-only"])

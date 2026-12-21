@@ -16,6 +16,11 @@ _HTML_LINK_RE = re.compile(
     r"""<a\b[^>]*\s+href\s*=\s*(?:"([^"]*)"|'([^']*)')""",
     re.IGNORECASE,
 )
+_HTML_IMAGE_RE = re.compile(
+    # Skip complete quoted attributes so src-like text inside alt is not a link.
+    r"""<img(?=\s)(?:[^<>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    re.IGNORECASE,
+)
 _HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE_RE = re.compile(r"`[^`]+`")
@@ -115,9 +120,10 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
             (match.start(), (match.group(1) or match.group(2)).strip("<>"))
             for match in _MD_LINK_RE.finditer(cleaned)
         ]
-        for match in _HTML_LINK_RE.finditer(cleaned):
-            href = match.group(1) if match.group(1) is not None else match.group(2)
-            raw_matches.append((match.start(), href.strip()))
+        for pattern in (_HTML_LINK_RE, _HTML_IMAGE_RE):
+            for match in pattern.finditer(cleaned):
+                target = match.group(1) if match.group(1) is not None else match.group(2)
+                raw_matches.append((match.start(), target.strip()))
         # Reference definitions are metadata, not link usages.
         if _REFERENCE_DEF_RE.match(cleaned):
             continue

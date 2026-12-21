@@ -8,6 +8,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Check quoted `src` attributes on HTML `<img>` tags, including external URLs.
 - Extract full, collapsed, and shortcut Markdown reference links and images, including case-insensitive labels and optional titles.
 
 ### Changed

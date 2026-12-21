@@ -75,6 +75,24 @@ def test_ignore_email_non_links_and_autolinks_in_code() -> None:
     assert extract_links(Path("README.md"), md) == []
 
 
+def test_extract_html_images_in_source_order() -> None:
+    md = """[first](a.md) <img alt="a > b" src='local.png'> <a href="b.md">next</a>
+<IMG data-src="lazy.png" SRC = "https://example.com/photo.jpg" />
+<img data-src="lazy.png" srcset="other.jpg 2x" alt="fake src='skip.png'">
+<img src=""> <img src="data:image/png;base64,abc"> `<img src="inline.png">`
+~~~
+<img src="fenced.png">
+~~~
+"""
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.is_external, link.line_number) for link in links] == [
+        ("a.md", False, 1),
+        ("local.png", False, 1),
+        ("b.md", False, 1),
+        ("https://example.com/photo.jpg", True, 2),
+    ]
+
+
 def test_extract_html_anchor_links() -> None:
     md = """See <a href="https://example.com/docs">docs</a>.
 And <A class="btn" HREF='./guide.md'>guide</A>.
