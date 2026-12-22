@@ -58,3 +58,57 @@ def test_action_test_workflow_covers_clean_and_broken_fixtures() -> None:
 def test_dependabot_keeps_pins_current() -> None:
     dependabot = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert 'package-ecosystem: "github-actions"' in dependabot
+
+
+def test_action_invalid_inputs_fail_before_cli(tmp_path) -> None:
+    import os
+    import subprocess
+    import sys
+    import textwrap
+
+    shell = textwrap.dedent(ACTION.split("      run: |\n", 1)[1])
+    # Use the real validation script but replace the CLI launcher with a marker.
+    shell = shell.replace("uv run --no-project python -", f'"{sys.executable}" -')
+    shell = shell.replace(
+        'uvx --from "$GITHUB_ACTION_PATH" linkguard "${args[@]}"', 'echo "CLI reached"'
+    )
+    env = {
+        **os.environ,
+        "INPUT_PATH": str(tmp_path),
+        "INPUT_TIMEOUT": "10",
+        "INPUT_IGNORE_URL": "",
+        "INPUT_INTERNAL_ONLY": "false",
+        "INPUT_STRICT_REDIRECTS": "false",
+        "INPUT_FAIL_ON_EMPTY": "false",
+        "INPUT_FIX_REDIRECTS": "false",
+    }
+    for key, value in (
+        ("INPUT_TIMEOUT", "abc"),
+        ("INPUT_TIMEOUT", "0"),
+        ("INPUT_TIMEOUT", "-5"),
+        ("INPUT_TIMEOUT", "nan"),
+        ("INPUT_PATH", str(tmp_path / "missing")),
+        ("INPUT_IGNORE_URL", "["),
+    ):
+        result = subprocess.run(
+            ["bash", "-c", shell],
+            cwd=tmp_path,
+            env={**env, key: value},
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 2
+        assert "::error::" in result.stderr
+        assert key.removeprefix("INPUT_").lower().replace("_", "-") in result.stderr
+        assert value in result.stderr
+        assert "CLI reached" not in result.stdout
+
+    result = subprocess.run(
+        ["bash", "-c", shell],
+        cwd=tmp_path,
+        env={**env, "INPUT_PATH": "", "INPUT_TIMEOUT": ""},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "CLI reached" in result.stdout

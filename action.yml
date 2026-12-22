@@ -56,6 +56,42 @@ runs:
       run: |
         set -euo pipefail
 
+        # Empty optional inputs have the same meaning as their defaults.
+        export INPUT_PATH="${INPUT_PATH:-.}"
+        export INPUT_TIMEOUT="${INPUT_TIMEOUT:-10}"
+
+        uv run --no-project python - <<'PYTHON'
+        import math
+        import os
+        import re
+        import sys
+        from pathlib import Path
+
+        def fail(name, value, reason):
+            message = f"Input {name} {reason}, got: {value}"
+            message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error::{message}", file=sys.stderr)
+            sys.exit(2)
+
+        timeout = os.environ["INPUT_TIMEOUT"]
+        try:
+            number = float(timeout)
+        except ValueError:
+            fail("timeout", timeout, "must be a positive finite number")
+        if not math.isfinite(number) or number <= 0:
+            fail("timeout", timeout, "must be a positive finite number")
+
+        path = os.environ["INPUT_PATH"]
+        if not Path(path).exists():
+            fail("path", path, "does not exist")
+
+        pattern = os.environ["INPUT_IGNORE_URL"]
+        try:
+            re.compile(pattern)
+        except re.error:
+            fail("ignore-url", pattern, "must be a valid regular expression")
+        PYTHON
+
         args=(--timeout "$INPUT_TIMEOUT")
 
         for name in INPUT_INTERNAL_ONLY INPUT_STRICT_REDIRECTS INPUT_FAIL_ON_EMPTY INPUT_FIX_REDIRECTS; do
