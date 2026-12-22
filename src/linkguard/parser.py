@@ -5,11 +5,16 @@ from pathlib import Path
 
 from linkguard.models import LinkRef
 
+# Prefer one level of balanced parentheses. If the closing delimiter is missing
+# after a pair, fall back to the original first-')' rule for malformed targets.
+_DESTINATION = r'\(((?:[^()\s]|\([^()\s]*\))+|[^)\s]+)(?:\s+"[^"]*")?\)'
 # Match links/images and autolinks in one pass so [text](<https://...>) counts once.
 _MD_LINK_RE = re.compile(
-    r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(?<!\\)<(https?://[^\s<>]+)>',
+    rf"!?\[[^\]]*\]{_DESTINATION}|(?<!\\)<(https?://[^\s<>]+)>",
     re.IGNORECASE,
 )
+# Badge: an image inside a link, [![alt](image)](target). Both targets count.
+_BADGE_RE = re.compile(rf"\[!\[[^\]]*\]{_DESTINATION}\]{_DESTINATION}")
 # Matches HTML anchor tags: <a href="..."> or <a href='...'>
 # Requires whitespace before href so attributes like data-href are ignored.
 _HTML_LINK_RE = re.compile(
@@ -118,10 +123,17 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
             continue
 
         cleaned = _INLINE_CODE_RE.sub("", line)
-        raw_matches: list[tuple[int, str]] = [
+        raw_matches: list[tuple[int, str]] = []
+        badge_spans: list[tuple[int, int]] = []
+        for match in _BADGE_RE.finditer(cleaned):
+            badge_spans.append(match.span())
+            raw_matches.append((match.start(), match.group(1).strip("<>")))
+            raw_matches.append((match.start() + 1, match.group(2).strip("<>")))
+        raw_matches.extend(
             (match.start(), (match.group(1) or match.group(2)).strip("<>"))
             for match in _MD_LINK_RE.finditer(cleaned)
-        ]
+            if not any(start <= match.start() < end for start, end in badge_spans)
+        )
         for pattern in (_HTML_LINK_RE, _HTML_IMAGE_RE):
             for match in pattern.finditer(cleaned):
                 target = match.group(1) if match.group(1) is not None else match.group(2)

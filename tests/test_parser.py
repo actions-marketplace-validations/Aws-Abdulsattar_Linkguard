@@ -162,3 +162,45 @@ def test_reference_links_skip_code_and_undefined_labels() -> None:
     assert [(link.target, link.line_number) for link in links] == [
         ("./real.md", 5),
     ]
+
+
+def test_balanced_parentheses_in_destinations() -> None:
+    md = (
+        "![screenshot](./Screenshot(234).png) "
+        "[Python](https://en.wikipedia.org/wiki/Python_(programming_language)) "
+        '[release](docs_(v1)/guide(2).md "title")'
+    )
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "./Screenshot(234).png",
+        "https://en.wikipedia.org/wiki/Python_(programming_language)",
+        "docs_(v1)/guide(2).md",
+    ]
+
+
+def test_balanced_parentheses_in_both_badge_targets() -> None:
+    md = '[![CI](ci(1).svg "build")](project_(main) "status")'
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "ci(1).svg",
+        "project_(main)",
+    ]
+
+
+def test_unbalanced_parentheses_keep_first_closing_delimiter() -> None:
+    md = "[partial](docs(v1) [next](ok.md) [extra](a.md))"
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "docs(v1",
+        "ok.md",
+        "a.md",
+    ]
+
+
+def test_extract_links_badge_image_inside_link() -> None:
+    text = (
+        "[![CI](https://img.example/badge.svg)](https://example.com/actions) and [plain](docs.md)"
+    )
+    links = extract_links(Path("README.md"), text)
+    assert [link.target for link in links] == [
+        "https://img.example/badge.svg",
+        "https://example.com/actions",
+        "docs.md",
+    ]

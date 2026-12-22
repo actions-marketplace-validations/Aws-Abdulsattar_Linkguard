@@ -77,6 +77,10 @@ def check_internal_link(
             message=f"Target does not exist: {target_path}",
         )
 
+    # HTML treats #top (case-insensitive) as a document-top fragment.
+    if anchor.lower() == "top":
+        return CheckResult(link=link, status=LinkStatus.OK)
+
     if anchor and target_path.is_file() and target_path.suffix.lower() in {".md", ".markdown"}:
         anchors = _get_anchors(target_path, anchor_cache)
         if anchor.lower() not in anchors:

@@ -8,10 +8,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Accept `#top` anchors case-insensitively without a matching heading, while still checking that the target file exists (#37).
+- Keep balanced parentheses in Markdown link and image targets, including both parts of a badge link (#36).
 - Validate GitHub Action timeout, path and ignore-url inputs before running Linkguard, with escaped error annotations.
 - Heading anchors now match GitHub's slug rules for punctuation between spaces: "Tools & Utilities" anchors as `#tools--utilities`, so valid links to such headings are no longer reported broken.
 
 ### Added
+
+- Extract the outer link of a badge image inside a link (`[![alt](image)](target)`); both the image and the target are now checked.
 
 - Check quoted `src` attributes on HTML `<img>` tags, including external URLs.
 - Extract full, collapsed, and shortcut Markdown reference links and images, including case-insensitive labels and optional titles.

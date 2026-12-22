@@ -26,6 +26,29 @@ def test_internal_links_and_anchors(tmp_path: Path) -> None:
     assert statuses["./nope.md"] == LinkStatus.BROKEN
 
 
+def test_top_anchor_is_valid_without_matching_heading(tmp_path: Path) -> None:
+    (tmp_path / "guide.md").write_text("# Guide\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text(
+        "# Readme\n"
+        "[Top](#top)\n"
+        "[Uppercase](#TOP)\n"
+        "[Other](guide.md#top)\n"
+        "[Other uppercase](guide.md#TOP)\n"
+        "[Missing heading](#topic)\n"
+        "[Missing file](missing.md#top)\n",
+        encoding="utf-8",
+    )
+
+    results = run_checks(tmp_path, internal_only=True)
+    statuses = {r.link.target: r.status for r in results}
+    assert statuses["#top"] == LinkStatus.OK
+    assert statuses["#TOP"] == LinkStatus.OK
+    assert statuses["guide.md#top"] == LinkStatus.OK
+    assert statuses["guide.md#TOP"] == LinkStatus.OK
+    assert statuses["#topic"] == LinkStatus.BROKEN
+    assert statuses["missing.md#top"] == LinkStatus.BROKEN
+
+
 def test_external_redirect_detected() -> None:
     link = LinkRef(
         source_file=Path("README.md"),
