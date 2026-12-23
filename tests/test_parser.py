@@ -240,5 +240,14 @@ def test_thematic_break_is_not_a_heading():
     assert extract_anchors("Some text.\n\n---\n\nMore text.\n") == set()
 
 
+def test_extract_links_decodes_html_entities_in_targets() -> None:
+    text = "[search](https://example.com/search?a=1&amp;b=2) [docs](docs/guide&amp;reference.md)"
+    links = extract_links(Path("README.md"), text)
+    assert [link.target for link in links] == [
+        "https://example.com/search?a=1&b=2",
+        "docs/guide&reference.md",
+    ]
+
+
 def test_setext_inside_fence_ignored():
     assert extract_anchors("```\nHeading\n=======\n```\n") == set()

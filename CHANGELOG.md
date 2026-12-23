@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Decode HTML entities such as `&amp;` in link destinations before checking them, so the checked target matches the rendered link (#51).
+
 - Recognise setext headings (`Heading` underlined with `=` or `-`) when collecting anchors, so links to them are no longer reported broken (#29).
 - Build heading anchors from link labels and omit images and badges, preserving surrounding spaces as hyphens (`Title [![CI](badge.svg)](ci-url)` → `#title-`) (#38).
 - Accept `#top` anchors case-insensitively without a matching heading, while still checking that the target file exists (#37).

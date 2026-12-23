@@ -1,5 +1,6 @@
 """Markdown link and heading anchor extraction."""
 
+import html
 import re
 from pathlib import Path
 
@@ -176,6 +177,7 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
         raw_matches.sort(key=lambda item: item[0])
 
         for _, target in raw_matches:
+            target = html.unescape(target)
             if not target or target.lower().startswith(_IGNORED_SCHEMES):
                 continue
 
