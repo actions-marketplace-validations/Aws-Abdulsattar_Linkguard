@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Recognise setext headings (`Heading` underlined with `=` or `-`) when collecting anchors, so links to them are no longer reported broken (#29).
+- Build heading anchors from link labels and omit images and badges, preserving surrounding spaces as hyphens (`Title [![CI](badge.svg)](ci-url)` → `#title-`) (#38).
 - Accept `#top` anchors case-insensitively without a matching heading, while still checking that the target file exists (#37).
 - Keep balanced parentheses in Markdown link and image targets, including both parts of a badge link (#36).
 - Validate GitHub Action timeout, path and ignore-url inputs before running Linkguard, with escaped error annotations.

@@ -13,6 +13,26 @@ def test_slugify_heading() -> None:
     assert slugify_heading("Version Control & Tools") == "version-control--tools"
 
 
+def test_heading_links_use_their_visible_text() -> None:
+    assert slugify_heading("[Linked Heading](https://example.com/docs)") == "linked-heading"
+    heading = 'Use [**Docs**](guide(v2).md "Read me") and [`setup_steps`](setup.md)'
+    assert slugify_heading(heading) == "use-docs-and-setup_steps"
+
+
+def test_heading_images_and_badges_leave_surrounding_spaces() -> None:
+    assert slugify_heading("Title [![CI](badge.svg)](ci-url)") == "title-"
+    assert slugify_heading("![Logo](logo.png) Project") == "-project"
+    assert slugify_heading("Build [![CI](ci(1).svg)](run(main)) status") == "build--status"
+
+
+def test_heading_link_syntax_inside_code_is_literal() -> None:
+    assert slugify_heading("`[x](y)` and [Docs](guide.md)") == "xy-and-docs"
+
+
+def test_linked_heading_shares_the_plain_heading_counter() -> None:
+    assert extract_anchors("## [Usage](docs.md)\n## Usage") == {"usage", "usage-1"}
+
+
 def test_extract_anchors_handles_duplicates_and_fences() -> None:
     md = """# Overview
 ## Usage
@@ -204,3 +224,21 @@ def test_extract_links_badge_image_inside_link() -> None:
         "https://example.com/actions",
         "docs.md",
     ]
+
+
+def test_setext_headings_produce_anchors():
+    text = "My Heading\n==========\n\nSub Heading\n-----------\n"
+    assert extract_anchors(text) == {"my-heading", "sub-heading"}
+
+
+def test_setext_duplicate_suffixes():
+    text = "Title\n=====\n\n# Title\n"
+    assert extract_anchors(text) == {"title", "title-1"}
+
+
+def test_thematic_break_is_not_a_heading():
+    assert extract_anchors("Some text.\n\n---\n\nMore text.\n") == set()
+
+
+def test_setext_inside_fence_ignored():
+    assert extract_anchors("```\nHeading\n=======\n```\n") == set()
