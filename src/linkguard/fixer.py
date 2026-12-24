@@ -29,7 +29,7 @@ def apply_redirect_fixes(results: list[CheckResult]) -> int:
             idx = res.link.line_number - 1
             if not (0 <= idx < len(lines)):
                 continue
-            old_target = res.link.target
+            old_target = res.link.raw_target or res.link.target
             new_target = res.final_url
             if new_target and f"({old_target}" in lines[idx]:
                 lines[idx] = lines[idx].replace(f"({old_target}", f"({new_target}", 1)

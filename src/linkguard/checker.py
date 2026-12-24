@@ -81,6 +81,18 @@ def check_internal_link(
     if anchor.lower() == "top":
         return CheckResult(link=link, status=LinkStatus.OK)
 
+    # GitHub prefixes rendered heading ids with "user-content-"; the
+    # remainder is the ordinary heading slug.
+    if anchor.lower().startswith("user-content-"):
+        anchor = anchor[len("user-content-") :]
+        if anchor.lower() == "top":
+            return CheckResult(link=link, status=LinkStatus.OK)
+
+    # GitHub line anchors (#L10, #L10-L20) point into the file view, so
+    # they resolve whenever the target file exists.
+    if re.fullmatch(r"L\d+(?:-L\d+)?", anchor):
+        return CheckResult(link=link, status=LinkStatus.OK)
+
     if anchor and target_path.is_file() and target_path.suffix.lower() in {".md", ".markdown"}:
         anchors = _get_anchors(target_path, anchor_cache)
         if anchor.lower() not in anchors:

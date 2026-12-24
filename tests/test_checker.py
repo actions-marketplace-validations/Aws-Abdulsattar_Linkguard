@@ -86,3 +86,30 @@ def test_external_404_detected() -> None:
 
     assert result.status == LinkStatus.BROKEN
     assert result.status_code == 404
+
+
+def test_github_line_and_user_content_anchors(tmp_path: Path) -> None:
+    (tmp_path / "guide.md").write_text("# Guide\n\n## Topic\n", encoding="utf-8")
+    (tmp_path / "index.md").write_text(
+        "[Line](guide.md#L10)\n"
+        "[Range](guide.md#L10-L20)\n"
+        "[Plain](guide.md?plain=1#L5)\n"
+        "[Prefixed](guide.md#user-content-topic)\n"
+        "[Same file](#L3)\n"
+        "[Missing file](missing.md#L10)\n"
+        "[Missing heading](guide.md#user-content-nope)\n"
+        "[Not a line anchor](guide.md#L10x)\n",
+        encoding="utf-8",
+    )
+
+    results = run_checks(tmp_path, internal_only=True)
+    statuses = {r.link.target: r.status for r in results}
+
+    assert statuses["guide.md#L10"] == LinkStatus.OK
+    assert statuses["guide.md#L10-L20"] == LinkStatus.OK
+    assert statuses["guide.md?plain=1#L5"] == LinkStatus.OK
+    assert statuses["guide.md#user-content-topic"] == LinkStatus.OK
+    assert statuses["#L3"] == LinkStatus.OK
+    assert statuses["missing.md#L10"] == LinkStatus.BROKEN
+    assert statuses["guide.md#user-content-nope"] == LinkStatus.BROKEN
+    assert statuses["guide.md#L10x"] == LinkStatus.BROKEN

@@ -74,6 +74,25 @@ def test_cli_fix_redirects_rewrites_file(tmp_path: Path, capsys) -> None:
     assert readme.read_text(encoding="utf-8") == "[Moved](https://github.com/new/repo)\n"
 
 
+def test_cli_fix_redirects_rewrites_entity_encoded_destination(tmp_path: Path, capsys) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text('[Moved](https://example.org/old?a=1&amp;b=2 "Title")\n', encoding="utf-8")
+    new_target = "https://example.org/new?a=1&b=2"
+
+    def fake_external(link, timeout=10.0):
+        assert link.target == "https://example.org/old?a=1&b=2"
+        return CheckResult(
+            link=link, status=LinkStatus.REDIRECT, status_code=301, final_url=new_target
+        )
+
+    with patch("linkguard.checker.check_external_link", side_effect=fake_external):
+        exit_code = main([str(tmp_path), "--fix-redirects", "--strict-redirects"])
+
+    assert exit_code == 0
+    assert "Fixed 1 redirected link(s)." in capsys.readouterr().out
+    assert readme.read_text(encoding="utf-8") == f'[Moved]({new_target} "Title")\n'
+
+
 def test_cli_github_annotations(tmp_path: Path, capsys) -> None:
     readme = tmp_path / "README.md"
     readme.write_text("[Missing](./missing.md)\n", encoding="utf-8")

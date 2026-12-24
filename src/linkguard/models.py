@@ -22,6 +22,7 @@ class LinkRef:
     line_number: int
     target: str
     is_external: bool
+    raw_target: str | None = None
 
 
 @dataclass(frozen=True)
