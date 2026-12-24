@@ -112,10 +112,58 @@ def extract_anchors(markdown_text: str) -> set[str]:
     return anchors
 
 
+def _strip_html_comments(markdown_text: str) -> str:
+    """Remove HTML comments outside fenced/inline code while preserving line numbers."""
+    out_lines: list[str] = []
+    in_fence = False
+    in_comment = False
+
+    for line in markdown_text.splitlines():
+        if not in_comment and _FENCE_RE.match(line):
+            in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if in_fence:
+            out_lines.append(line)
+            continue
+
+        result: list[str] = []
+        i = 0
+        n = len(line)
+        while i < n:
+            if in_comment:
+                end = line.find("-->", i)
+                if end == -1:
+                    break
+                in_comment = False
+                i = end + 3
+            else:
+                if line[i] == "`":
+                    tick_end = i
+                    while tick_end < n and line[tick_end] == "`":
+                        tick_end += 1
+                    ticks = line[i:tick_end]
+                    close = line.find(ticks, tick_end)
+                    if close != -1:
+                        result.append(line[i : close + len(ticks)])
+                        i = close + len(ticks)
+                        continue
+                if line.startswith("<!--", i):
+                    in_comment = True
+                    i += 4
+                else:
+                    result.append(line[i])
+                    i += 1
+
+        out_lines.append("".join(result))
+
+    return "\n".join(out_lines)
+
+
 def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
-    """Extract internal and external links from Markdown text, skipping code blocks."""
+    """Extract links from Markdown text, skipping code blocks and HTML comments."""
     links: list[LinkRef] = []
-    lines = markdown_text.splitlines()
+    lines = _strip_html_comments(markdown_text).splitlines()
     definitions: dict[str, str] = {}
     in_fence = False
 

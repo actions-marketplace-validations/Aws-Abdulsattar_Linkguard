@@ -251,3 +251,21 @@ def test_extract_links_decodes_html_entities_in_targets() -> None:
 
 def test_setext_inside_fence_ignored():
     assert extract_anchors("```\nHeading\n=======\n```\n") == set()
+
+
+def test_extract_links_skips_single_and_multiline_html_comments() -> None:
+    md = """<!-- [Name](https://ignored-single.example) -->
+[Before](before.md) <!-- [mid](https://ignored-inline.example) --> [After](after.md)
+<!--
+[Multiline](https://ignored-multi.example)
+[ref-in-comment]: https://ignored-ref.example
+-->
+Use `<!-- [code](https://ignored-code.example) -->` safely.
+[Final](final.md)
+"""
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.line_number) for link in links] == [
+        ("before.md", 2),
+        ("after.md", 2),
+        ("final.md", 8),
+    ]
