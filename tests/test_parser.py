@@ -59,6 +59,21 @@ Ignore `inline [fake](https://bad.invalid)` and [email](mailto:test@example.com)
     assert [link.is_external for link in links] == [False, True]
 
 
+def test_extract_links_skips_uri_schemes_and_protocol_relative() -> None:
+    md = """[a](vscode:extension/foo) [b](obsidian://open?vault=x)
+[c](doi:10.1234/example) [d](//example.com/page) [e](tel:+12345)
+[f](./guide.md) [g](/abs.md) [h](https://example.com) [i](HTTP://example.com)
+<a href="vscode://file/x">app</a> and <a href="//example.com/y">cdn</a>
+"""
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.is_external) for link in links] == [
+        ("./guide.md", False),
+        ("/abs.md", False),
+        ("https://example.com", True),
+        ("HTTP://example.com", True),
+    ]
+
+
 def test_extract_http_autolinks_in_source_order() -> None:
     md = """See <https://example.com/docs> and [guide](./guide.md).
 <a href="./local.md">local</a> and <HTTP://example.com/path?q=1#part>.

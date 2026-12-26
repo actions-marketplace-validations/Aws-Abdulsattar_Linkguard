@@ -43,7 +43,10 @@ _ATTR_ID_RE = re.compile(r"\{#([A-Za-z0-9_.:-]+)\}")
 _HTML_ID_RE = re.compile(r"""<(?:a|h[1-6])\b[^>]*\b(?:id|name)=["']([^"']+)["']""", re.IGNORECASE)
 _FOOTNOTE_DEF_RE = re.compile(r"^\s{0,3}\[\^([^\]]+)\]:")
 
-_IGNORED_SCHEMES = ("mailto:", "tel:", "javascript:", "data:")
+# Any URI scheme (mailto:, vscode:, doi:, ...) or protocol-relative //host
+# destination can never be a repo file, so it is skipped like mailto today.
+# http(s) is the exception: those stay external and are still checked.
+_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _REFERENCE_DEF_RE = re.compile(
     r"""^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$"""
 )
@@ -226,10 +229,11 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
 
         for _, raw_target in raw_matches:
             target = html.unescape(raw_target)
-            if not target or target.lower().startswith(_IGNORED_SCHEMES):
-                continue
-
             is_external = target.lower().startswith(("http://", "https://"))
+            if not target or target.startswith("//"):
+                continue
+            if not is_external and _SCHEME_RE.match(target):
+                continue
             links.append(
                 LinkRef(
                     source_file=file_path,
