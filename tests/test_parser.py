@@ -331,3 +331,38 @@ def test_html_anchors_ignore_lookalikes_and_examples() -> None:
 ```
 <h2 id="real">Heading</h2>"""
     assert extract_anchors(md) == {"real"}
+
+
+def test_extract_links_skips_indented_code_blocks() -> None:
+    md = "    [code](missing.md)\n\t[tab](missing.md)\n\n[real](target.md)"
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.line_number) for link in links] == [("target.md", 4)]
+
+
+def test_extract_links_keeps_indented_paragraph_and_list_links() -> None:
+    md = (
+        "A paragraph\n    [continuation](paragraph.md)\n\n"
+        "- list item\n    [continuation](list.md)\n\n"
+        "    [same list](list2.md)\n\n"
+        "      [nested code](missing.md)\n\n"
+        "[outside](outside.md)"
+    )
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "paragraph.md",
+        "list.md",
+        "list2.md",
+        "outside.md",
+    ]
+
+
+def test_extract_links_respects_escaped_brackets() -> None:
+    md = r"\[literal](missing.md) [a\]b](target.md) \\[real](even.md)"
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "target.md",
+        "even.md",
+    ]
+
+
+def test_extract_links_skips_escaped_reference_uses() -> None:
+    md = "[ref]: valid.md\n\n" + r"\[ref] [ref]"
+    assert [link.target for link in extract_links(Path("README.md"), md)] == ["valid.md"]

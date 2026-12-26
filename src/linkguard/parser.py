@@ -2,6 +2,7 @@
 
 import html
 import re
+from collections.abc import Iterator
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -11,13 +12,14 @@ from linkguard.models import LinkRef
 # For bare destinations, prefer one level of balanced parentheses and retain
 # the original first-')' fallback when the closing delimiter is missing.
 _DESTINATION = r'\((<[^<>\r\n]*>|(?!<)(?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+))(?:\s+"[^"]*")?\)'
+_LINK_LABEL = r"(?:\\.|[^\\\]])*"
 # Match links/images and autolinks in one pass so [text](<https://...>) counts once.
 _MD_LINK_RE = re.compile(
-    rf"!?\[[^\]]*\]{_DESTINATION}|(?<!\\)<(https?://[^\s<>]+)>",
+    rf"!?\[{_LINK_LABEL}\]{_DESTINATION}|(?<!\\)<(https?://[^\s<>]+)>",
     re.IGNORECASE,
 )
 # Badge: an image inside a link, [![alt](image)](target). Both targets count.
-_BADGE_RE = re.compile(rf"\[!\[[^\]]*\]{_DESTINATION}\]{_DESTINATION}")
+_BADGE_RE = re.compile(rf"\[!\[{_LINK_LABEL}\]{_DESTINATION}\]{_DESTINATION}")
 # Matches HTML anchor tags: <a href="..."> or <a href='...'>
 # Requires whitespace before href so attributes like data-href are ignored.
 _HTML_LINK_RE = re.compile(
@@ -54,7 +56,7 @@ _REFERENCE_DEF_RE = re.compile(
     r"""^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|((?!\(\S*\)(?=\s|$))\S+))"""
     r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$"""
 )
-_REFERENCE_USE_RE = re.compile(r"!?(\[([^\]]*)\])(\[([^\]]*)\])?")
+_REFERENCE_USE_RE = re.compile(rf"!?(\[({_LINK_LABEL})\])(\[({_LINK_LABEL})\])?")
 
 
 def slugify_heading(heading: str) -> str:
@@ -186,21 +188,74 @@ def _strip_html_comments(markdown_text: str) -> str:
     return "\n".join(out_lines)
 
 
+_LIST_MARKER_RE = re.compile(r"^( *)(?:[-+*]|\d{1,9}[.)]) +")
+_THEMATIC_BREAK_RE = re.compile(r"^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$")
+
+
+def _link_content_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
+    """Skip fenced and indented code while retaining source line numbers.
+
+    Indented code cannot interrupt a paragraph. In a list, four spaces are
+    measured from the item's content indentation rather than the document.
+    """
+    in_fence = False
+    paragraph = False
+    list_indents: list[int] = []
+    for number, line in enumerate(lines, start=1):
+        if in_fence:
+            if _FENCE_RE.match(line):
+                in_fence = False
+            continue
+        if not line.strip():
+            paragraph = False
+            continue
+        expanded = line.expandtabs(4)
+        indent = len(expanded) - len(expanded.lstrip(" "))
+        while list_indents and indent < list_indents[-1]:
+            list_indents.pop()
+        container = list_indents[-1] if list_indents else 0
+        relative = expanded[container:]
+        if indent - container >= 4 and not paragraph:
+            continue
+        if _FENCE_RE.match(relative):
+            in_fence = True
+            paragraph = False
+            continue
+        marker = _LIST_MARKER_RE.match(relative)
+        if marker and indent - container < 4 and not _THEMATIC_BREAK_RE.match(relative):
+            list_indents.append(container + marker.end())
+            paragraph = bool(relative[marker.end() :].strip())
+        else:
+            paragraph = not (
+                _HEADING_RE.match(relative)
+                or _THEMATIC_BREAK_RE.match(relative)
+                or _SETEXT_RE.match(relative)
+                or _REFERENCE_DEF_RE.match(relative)
+            )
+        yield number, line
+
+
+def _escaped_opening_bracket(text: str, start: int) -> bool:
+    """A bracket after an odd number of backslashes is literal."""
+    if text[start] == "!":
+        start += 1
+    if text[start] != "[":
+        return False
+    preceding = start - 1
+    while preceding >= 0 and text[preceding] == "\\":
+        preceding -= 1
+    return (start - preceding - 1) % 2 == 1
+
+
 def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
     """Extract links from Markdown text, skipping code blocks and HTML comments."""
     links: list[LinkRef] = []
-    lines = _strip_html_comments(markdown_text).splitlines()
+    lines = list(_link_content_lines(_strip_html_comments(markdown_text).splitlines()))
     definitions: dict[str, str] = {}
-    in_fence = False
 
     # Collect definitions first so shortcut references can resolve regardless
     # of whether their definition appears before or after the usage.
-    for line in lines:
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
+    for _, line in lines:
         cleaned = _INLINE_CODE_RE.sub("", line)
         definition = _REFERENCE_DEF_RE.match(cleaned)
         if definition:
@@ -208,25 +263,21 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
             target = (definition.group(2) or definition.group(3)).strip()
             definitions[label] = target
 
-    in_fence = False
-    for line_number, line in enumerate(lines, start=1):
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-
+    for line_number, line in lines:
         cleaned = _INLINE_CODE_RE.sub("", line)
         raw_matches: list[tuple[int, str]] = []
         badge_spans: list[tuple[int, int]] = []
         for match in _BADGE_RE.finditer(cleaned):
+            if _escaped_opening_bracket(cleaned, match.start()):
+                continue
             badge_spans.append(match.span())
             raw_matches.append((match.start(), match.group(1).strip("<>")))
             raw_matches.append((match.start() + 1, match.group(2).strip("<>")))
         raw_matches.extend(
             (match.start(), (match.group(1) or match.group(2)).strip("<>"))
             for match in _MD_LINK_RE.finditer(cleaned)
-            if not any(start <= match.start() < end for start, end in badge_spans)
+            if not _escaped_opening_bracket(cleaned, match.start())
+            and not any(start <= match.start() < end for start, end in badge_spans)
         )
         for pattern in (_HTML_LINK_RE, _HTML_IMAGE_RE):
             for match in pattern.finditer(cleaned):
@@ -237,6 +288,8 @@ def extract_links(file_path: Path, markdown_text: str) -> list[LinkRef]:
             continue
 
         for reference in _REFERENCE_USE_RE.finditer(cleaned):
+            if _escaped_opening_bracket(cleaned, reference.start()):
+                continue
             # Inline links are already handled by _MD_LINK_RE.
             if reference.end() < len(cleaned) and cleaned[reference.end()] == "(":
                 continue
