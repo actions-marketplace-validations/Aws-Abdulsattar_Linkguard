@@ -220,6 +220,34 @@ def test_balanced_parentheses_in_both_badge_targets() -> None:
     ]
 
 
+def test_angle_bracket_destinations_keep_parentheses_and_titles() -> None:
+    md = (
+        "[example](<(https://example.com/path_(foo))>) "
+        '[guide](<foo(bar).md> "Title") '
+        "[![badge](<badge(unpaired).svg>)](<docs/unclosed(.md>) "
+        "[plain](ordinary.md)"
+    )
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "(https://example.com/path_(foo))",
+        "foo(bar).md",
+        "badge(unpaired).svg",
+        "docs/unclosed(.md",
+        "ordinary.md",
+    ]
+
+
+def test_parenthesised_reference_definition_is_not_a_destination() -> None:
+    md = """[invalid] and [ordinary] and [angle]
+[invalid]: (foo.md)
+[ordinary]: (foo).md
+[angle]: <(foo.md)>
+"""
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "(foo).md",
+        "(foo.md)",
+    ]
+
+
 def test_unbalanced_parentheses_keep_first_closing_delimiter() -> None:
     md = "[partial](docs(v1) [next](ok.md) [extra](a.md))"
     assert [link.target for link in extract_links(Path("README.md"), md)] == [
@@ -284,3 +312,57 @@ Use `<!-- [code](https://ignored-code.example) -->` safely.
         ("after.md", 2),
         ("final.md", 8),
     ]
+
+
+def test_html_anchors_on_any_element() -> None:
+    md = """<dt id="Term">Term</dt><span NAME='alias'></span>
+<div class="box" id = "Box" name="other"></div>
+<custom-element
+    id=details></custom-element>"""
+    assert extract_anchors(md) == {"term", "alias", "box", "other", "details"}
+
+
+def test_html_anchors_ignore_lookalikes_and_examples() -> None:
+    md = """<a data-id="wrong" title="example name='fake'"></a>
+<!-- <span id="hidden"></span> -->
+`<div id="inline">`
+```html
+<dt id="fenced">
+```
+<h2 id="real">Heading</h2>"""
+    assert extract_anchors(md) == {"real"}
+
+
+def test_extract_links_skips_indented_code_blocks() -> None:
+    md = "    [code](missing.md)\n\t[tab](missing.md)\n\n[real](target.md)"
+    links = extract_links(Path("README.md"), md)
+    assert [(link.target, link.line_number) for link in links] == [("target.md", 4)]
+
+
+def test_extract_links_keeps_indented_paragraph_and_list_links() -> None:
+    md = (
+        "A paragraph\n    [continuation](paragraph.md)\n\n"
+        "- list item\n    [continuation](list.md)\n\n"
+        "    [same list](list2.md)\n\n"
+        "      [nested code](missing.md)\n\n"
+        "[outside](outside.md)"
+    )
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "paragraph.md",
+        "list.md",
+        "list2.md",
+        "outside.md",
+    ]
+
+
+def test_extract_links_respects_escaped_brackets() -> None:
+    md = r"\[literal](missing.md) [a\]b](target.md) \\[real](even.md)"
+    assert [link.target for link in extract_links(Path("README.md"), md)] == [
+        "target.md",
+        "even.md",
+    ]
+
+
+def test_extract_links_skips_escaped_reference_uses() -> None:
+    md = "[ref]: valid.md\n\n" + r"\[ref] [ref]"
+    assert [link.target for link in extract_links(Path("README.md"), md)] == ["valid.md"]
